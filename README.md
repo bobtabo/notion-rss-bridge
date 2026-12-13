@@ -25,8 +25,10 @@ LAPRASなどの外部プロフィールへの自動連携に最適です ✨
 | Type | Name | Value |
 | :--- | :--- | :--- |
 | Secret | `NOTION_API_KEY` | Notionのアクセストークン |
-| Text | `NOTION_PAGE_ID` | 読み込みたいNotionページのID<br/>（※ `AI-XXXX` のようなプレフィックスが含まれる場合は、`XXXX` の32桁のUUID部分のみ） |
-| Text | `FEED_TITLE_FALLBACK` | （任意）ページタイトルが取得できなかったときのフィード名<br/>（※ 未設定の場合は `Notion RSS Feed`） |
+| Secret | `NOTION_PAGE_ID` | 読み込みたいNotionページのID<br/>（※ `AI-XXXX` のようなプレフィックスが含まれる場合は、`XXXX` の32桁のUUID部分のみ） |
+| Secret | `FEED_TITLE_FALLBACK` | （任意）ページタイトルが取得できなかったときのフィード名<br/>（※ 未設定の場合は `Notion RSS Feed`） |
+
+> ⚠️ **すべて Secret で登録してください。** Text で登録した変数は、デプロイのたびに `wrangler.toml` の内容で上書きされて消えます。
 
 3. **デプロイ** 🚀<br/>
    GitHubリポジトリにプッシュすることで、Cloudflare Workers側で自動的にビルド・デプロイされます。
