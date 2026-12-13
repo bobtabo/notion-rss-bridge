@@ -3,6 +3,8 @@ import { Client } from "@notionhq/client";
 interface Env {
   NOTION_PAGE_ID: string;
   NOTION_API_KEY: string;
+  // ページタイトルが取得できなかったときのフィード名（任意）
+  FEED_TITLE_FALLBACK?: string;
 }
 
 export default {
@@ -10,6 +12,8 @@ export default {
     const notion = new Client({ auth: env.NOTION_API_KEY });
     const pageId = env.NOTION_PAGE_ID;
     const cleanPageId = pageId.replace(/-/g, "");
+    // 非公開URL（フォールバック用）。権限のないユーザーは開けない
+    const privateUrl = `https://www.notion.so/${cleanPageId}`;
 
     try {
       // 1. 指定したページのブロック一覧（子ブロック）を取得
@@ -21,11 +25,15 @@ export default {
       // 2. ページ自体のタイトルを取得（RSSのチャンネル名用）
       const pageInfo = await notion.pages.retrieve({ page_id: pageId });
       // @ts-ignore
-      const pageTitle = pageInfo.properties?.title?.title?.[0]?.plain_text || "AI駆動開発 開発ログ";
+      const pageTitle = pageInfo.properties?.title?.title?.[0]?.plain_text || env.FEED_TITLE_FALLBACK || "Notion RSS Feed";
+      // 「Webに公開」されていれば公開URL（https://xxx.notion.site/...）が返る
+      // @ts-ignore
+      const baseUrl: string = pageInfo.public_url || privateUrl;
 
       let itemsXml = "";
       let currentTitle = "";
       let currentContent = "";
+      let currentBlockId = "";
       // 記事ごとのpubDate用に現在時刻（またはページの更新日時など）を定義
       const pubDate = new Date().toUTCString();
 
@@ -36,12 +44,12 @@ export default {
         if (block.type === "heading_2") {
           // 前の記事があればXMLとして確定
           if (currentTitle) {
-            const encodedTitle = encodeURIComponent(currentTitle);
+            const itemUrl = `${baseUrl}#${currentBlockId}`;
             itemsXml += `
               <item>
                 <title><![CDATA[${currentTitle}]]></title>
-                <link>https://www.notion.so/${cleanPageId}#${encodedTitle}</link>
-                <guid>https://www.notion.so/${cleanPageId}#${encodedTitle}</guid>
+                <link>${itemUrl}</link>
+                <guid>${itemUrl}</guid>
                 <description><![CDATA[${currentContent.trim()}]]></description>
                 <pubDate>${pubDate}</pubDate>
               </item>`;
@@ -49,6 +57,8 @@ export default {
           // 新しいセクションの開始
           // @ts-ignore
           currentTitle = block.heading_2.rich_text.map(t => t.plain_text).join("");
+          // NotionのアンカーはハイフンなしのブロックID
+          currentBlockId = block.id.replace(/-/g, "");
           currentContent = "";
         } else if (block.type === "paragraph" && currentTitle) {
           // @ts-ignore
@@ -59,12 +69,12 @@ export default {
 
       // 最後の記事を追加
       if (currentTitle) {
-        const encodedTitle = encodeURIComponent(currentTitle);
+        const itemUrl = `${baseUrl}#${currentBlockId}`;
         itemsXml += `
           <item>
             <title><![CDATA[${currentTitle}]]></title>
-            <link>https://www.notion.so/${cleanPageId}#${encodedTitle}</link>
-            <guid>https://www.notion.so/${cleanPageId}#${encodedTitle}</guid>
+            <link>${itemUrl}</link>
+            <guid>${itemUrl}</guid>
             <description><![CDATA[${currentContent.trim()}]]></description>
             <pubDate>${pubDate}</pubDate>
           </item>`;
@@ -75,7 +85,7 @@ export default {
 <rss version="2.0">
   <channel>
     <title><![CDATA[${pageTitle}]]></title>
-    <link>https://www.notion.so/${cleanPageId}</link>
+    <link>${baseUrl}</link>
     <description><![CDATA[Notion page parsed RSS feed for LAPRAS]]></description>
     <language>ja</language>
     ${itemsXml}
